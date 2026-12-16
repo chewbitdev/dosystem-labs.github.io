@@ -267,19 +267,20 @@ export default function RequireAuth() {
 public PostDetailResponse detail(
     @SessionAttribute(name = Session.LOGIN_MEMBER_ID, required = false) Long memberId,
     @PathVariable Long postId,
-    @CookieValue(name = VIEWED_POSTS, required = false) String viewedPosts,
-    HttpServletRequest request,
-    HttpServletResponse response
-) {
-    boolean viewed = hasViewed(viewedPosts, postId);
-    PostDetailResponse detail = postService.detail(postId, memberId, viewed);
-
-    //처음 본 글이면 쿠키에 글 번호를 추가 (회원, 비회원 구분 없음, 조회에 성공했을 때만)
-    if (!viewed) {
-        response.addHeader(HttpHeaders.SET_COOKIE, viewedPostsCookie(viewedPosts, postId, request).toString());
-    }
-    return detail;
-}
+    @CookieValue(name = ViewedPostsCookie.VIEWED_POSTS, required = false)
+        String viewedPosts,
+        HttpServletRequest request,
+        HttpServletResponse response
+    ) {
+        boolean viewed = viewedPostsCookie.hasViewed(viewedPosts, postId);
+        PostDetailResponse detail = postService.detail(postId, memberId, viewed);
+        //처음 본 글이면 쿠키에 글 번호를 추가 (회원, 비회원 구분 없음 조회에 성공했을 때만)
+        if (!viewed) {
+            ResponseCookie cookie = viewedPostsCookie.add(viewedPosts, postId, request.getContextPath());
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
+        return detail;
+    }    
 
 //쿠키에 이 글 번호가 있는지
 public boolean hasViewed(String value, Long postId) {
@@ -310,7 +311,7 @@ public ResponseCookie add(String value, Long postId, String contextPath) {
 
 ### 프론트도 상세를 다시 부르지 않게
 
-중복조회수 증가는 막았지만, 쿠키의 유효기간이 지난상태에선 적용되지 않기때문에  부를 때마다 조회수를 셀 수 있는 API라서, 프론트에서도 상세를 불필요하게 다시 요청하지 않게 했습니다.
+중복조회수 증가는 막았지만, 쿠키가 만료됐거나 없으면 상세를 부를 때마다 조회수가 늘어나므로, 프론트에서도 불필요한 재요청을 줄였습니다.
 
 - 상세는 `refetchOnWindowFocus: false`로, 다른 탭에 갔다 와도 다시 받지 않습니다.
 - 노출·비노출을 바꿀 때는 상세를 다시 받지 않고 `setQueryData`로 캐시의 `visible` 값만 바꿉니다.
