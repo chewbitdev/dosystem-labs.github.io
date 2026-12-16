@@ -122,6 +122,35 @@ CSRF 공격은 사용자의 로그인 상태를 악용하여 사용자가 의도
 
 그러나 브라우저는 쿠키의 도메인 등을 기반으로 접근할 수 있는 범위를 제한하므로 **악성 사이트는 정상 사이트 쿠키의 CSRF 토큰 값을 읽을 수 없다.** 따라서 세션 ID가 전달되더라도 `X-XSRF-TOKEN` 헤더에 올바른 CSRF 토큰 값을 담아 보낼 수 없기 때문에 CSRF 토큰 검증에 실패하여 회원 탈퇴 API 요청이 거부된다.
 
+#### - SecurityConfig.java
+
+```java
+@Bean
+public CookieCsrfTokenRepository cookieCsrfTokenRepository() {
+
+    // 프론트에서 CSRF 토큰 쿠키 값을 읽을 수 있도록 HttpOnly 비활성화
+    return CookieCsrfTokenRepository.withHttpOnlyFalse();
+}
+```
+
+```java
+.csrf(csrf -> csrf.spa()
+                  .csrfTokenRepository(csrfTokenRepository))
+```
+
+`CookieCsrfTokenRepository`를 사용하면 CSRF 토큰을 `XSRF-TOKEN`이라는 이름의 쿠키로 관리할 수 있다.
+
+또한 프론트에서 CSRF 토큰 쿠키를 읽어 `X-XSRF-TOKEN` 헤더에 담아 전달해야 하므로 `withHttpOnlyFalse()`를 사용하여 HttpOnly를 비활성화했다.
+
+반면 세션 ID 쿠키는 JS에서 직접 읽으면 안되므로 HttpOnly를 활성화했다.
+
+```properties
+# JavaScript를 통한 세션 ID 쿠키 접근 제한
+server.servlet.session.cookie.http-only=true
+```
+
+CSRF 토큰 쿠키의 HttpOnly를 비활성화하더라도 브라우저의 쿠키 접근 제한으로 인해 다른 도메인의 악성 사이트에서는 정상 사이트의 CSRF 토큰 값을 읽을 수 없다.
+
 #### - Cookie 헤더와 X-XSRF-TOKEN 헤더에 정상적으로 CSRF 토큰 전달
 
 ![](../images/leehk-week07/image7.png)
@@ -133,3 +162,22 @@ CSRF 공격은 사용자의 로그인 상태를 악용하여 사용자가 의도
 ![](../images/leehk-week07/image8.png)
 
 #### => 로그인은 성공했지만 `X-XSRF-TOKEN` 헤더에 CSRF 토큰이 존재하지 않아 게시글 작성이 실패하는 모습
+
+#### - same-site 설정을 통해서 CSRF 공격을 막을 수 있었지만 CSRF 토큰도 함께 사용한 이유
+
+현재 프로젝트에서는 CSRF 토큰 검증뿐만 아니라 세션 쿠키의 same-site 속성을 lax로 설정하여 CSRF 공격을 방어하고 있다.
+
+```properties
+server.servlet.session.cookie.same-site=lax
+```
+
+same-site를 lax로 설정하면 다른 사이트에서 보낸 POST, PATCH, DELETE 요청에는 쿠키가 전달되지 않으므로 CSRF 공격을 방어할 수 있다.
+
+다만 same-site는 출처(Origin)가 아닌 사이트(Site)를 기준으로 판단한다.
+
+- 출처(Origin): 프로토콜 + 호스트 + 포트 번호
+- 사이트(Site): 프로토콜 + 도메인
+
+예를 들어 정상 사이트가 `https://board.example.com`이고 악성 사이트가 `https://event.example.com`라면 서로 다른 출처이지만 동일한 사이트이므로 쿠키가 전달될 수 있다.
+
+따라서 **same-site 설정만으로는 모든 CSRF 공격을 막을 수 없으므로 CSRF 토큰을 함께 사용했다.**
