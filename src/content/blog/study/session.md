@@ -267,20 +267,20 @@ export default function RequireAuth() {
 public PostDetailResponse detail(
     @SessionAttribute(name = Session.LOGIN_MEMBER_ID, required = false) Long memberId,
     @PathVariable Long postId,
-    @CookieValue(name = ViewedPostsCookie.VIEWED_POSTS, required = false)
-        String viewedPosts,
-        HttpServletRequest request,
-        HttpServletResponse response
-    ) {
-        boolean viewed = viewedPostsCookie.hasViewed(viewedPosts, postId);
-        PostDetailResponse detail = postService.detail(postId, memberId, viewed);
-        //처음 본 글이면 쿠키에 글 번호를 추가 (회원, 비회원 구분 없음 조회에 성공했을 때만)
-        if (!viewed) {
-            ResponseCookie cookie = viewedPostsCookie.add(viewedPosts, postId, request.getContextPath());
-            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
-        }
-        return detail;
-    }    
+    @CookieValue(name = ViewedPostsCookie.VIEWED_POSTS, required = false) String viewedPosts,
+    HttpServletRequest request,
+    HttpServletResponse response
+) {
+    boolean viewed = viewedPostsCookie.hasViewed(viewedPosts, postId);
+    PostDetailResponse detail = postService.detail(postId, memberId, viewed);
+
+    //처음 본 글이면 쿠키에 글 번호를 추가 (회원, 비회원 구분 없음 조회에 성공했을 때만)
+    if (!viewed) {
+        ResponseCookie cookie = viewedPostsCookie.add(viewedPosts, postId, request.getContextPath());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+    }
+    return detail;
+}
 
 //쿠키에 이 글 번호가 있는지
 public boolean hasViewed(String value, Long postId) {
